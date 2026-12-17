@@ -1,6 +1,6 @@
 # Spica-SDL
 
-为 SpicaUI 构建精简版 SDL3 的 CI 仓库。固定使用 SDL **3.4.20**，在 GitHub Actions 里构建，并把三个平台的产物发布到 GitHub Release。
+为 SpicaUI 构建精简版 SDL3 的 CI 仓库。固定使用 SDL **3.4.20**，在 GitHub Actions 里构建，并把各平台产物发布到 GitHub Release。
 
 ## 构建配置
 
@@ -19,6 +19,7 @@
 - `SDL3-osx-arm64.dylib`
 - `SDL3-osx-x64.dylib`
 - `SDL3-linux-x64.so`
+- `SDL3-linux-arm64.so`
 - `SDL3-win-x64.dll`
 - `SHA256SUMS.txt`
 
@@ -28,6 +29,7 @@
 native/osx-arm64/SDL3.dylib
 native/osx-x64/SDL3.dylib
 native/linux-x64/SDL3.so
+native/linux-arm64/SDL3.so
 native/win-x64/SDL3.dll
 ```
 
@@ -41,5 +43,5 @@ native/win-x64/SDL3.dll
 构建时会检查：
 
 - SDL 源码压缩包的 SHA-256
-- macOS 产物的架构与目标一致（单架构薄库）
+- macOS 产物的架构与目标一致（单架构薄库），Linux 产物 ELF 架构与目标一致
 - `symbols/required-symbols.txt` 里的 SDL 导出符号全部存在

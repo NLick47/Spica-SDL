@@ -142,8 +142,23 @@ jobs:
           if-no-files-found: error
 
   linux:
-    name: Linux x64
-    runs-on: ubuntu-22.04
+    name: Linux ${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-22.04
+            asset: SDL3-linux-x64.so
+            machine: X86-64
+          - arch: arm64
+            runner: ubuntu-22.04-arm
+            asset: SDL3-linux-arm64.so
+            machine: AArch64
+    env:
+      ASSET: ${{ matrix.asset }}
+      MACHINE: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@v4
 
@@ -185,19 +200,19 @@ jobs:
       - name: Prepare shared library
         run: |
           mkdir -p dist
-          cp -L build-linux/libSDL3.so dist/SDL3-linux-x64.so
-          strip --strip-unneeded dist/SDL3-linux-x64.so
-          file dist/SDL3-linux-x64.so
-          readelf -h dist/SDL3-linux-x64.so | grep -q 'Machine:.*X86-64'
-          ls -lh dist/SDL3-linux-x64.so
+          cp -L build-linux/libSDL3.so "dist/${ASSET}"
+          strip --strip-unneeded "dist/${ASSET}"
+          file "dist/${ASSET}"
+          readelf -h "dist/${ASSET}" | grep -q "Machine:.*${MACHINE}"
+          ls -lh "dist/${ASSET}"
 
       - name: Verify required exports
-        run: python3 scripts/check_exports.py --platform linux --binary dist/SDL3-linux-x64.so --symbols symbols/required-symbols.txt
+        run: python3 scripts/check_exports.py --platform linux --binary "dist/${ASSET}" --symbols symbols/required-symbols.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SDL3-linux-x64.so
-          path: dist/SDL3-linux-x64.so
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
           if-no-files-found: error
 
   release:
@@ -215,7 +230,7 @@ jobs:
       - name: Generate checksums
         run: |
           cd dist
-          sha256sum SDL3-osx-arm64.dylib SDL3-osx-x64.dylib SDL3-linux-x64.so SDL3-win-x64.dll > SHA256SUMS.txt
+          sha256sum SDL3-osx-arm64.dylib SDL3-osx-x64.dylib SDL3-linux-x64.so SDL3-linux-arm64.so SDL3-win-x64.dll > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Publish GitHub release
@@ -228,5 +243,5 @@ jobs:
           else
             gh release create "$TAG" dist/* \
               --title "$TAG" \
-              --notes "Minimal SDL ${SDL_VERSION} builds for SpicaUI: macOS arm64, macOS x86_64, Linux x64 and Windows x64."
+              --notes "Minimal SDL ${SDL_VERSION} builds for SpicaUI: macOS arm64/x86_64, Linux x64/arm64 and Windows x64."
           fi
