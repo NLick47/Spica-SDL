@@ -9,6 +9,7 @@
 - 保留：Video、Render、Events、输入法、光标、剪贴板、显示器信息
 - macOS 只保留 Metal 渲染
 - Windows 只保留 Direct3D 11 渲染（保留软件渲染回退）
+- Linux 支持 X11 / Wayland 和 OpenGL / OpenGL ES（保留软件渲染和 offscreen 驱动，方便以后做无显示环境测试）
 - 关闭：Audio、GPU、Camera、Joystick、Haptic、HIDAPI、Power、Sensor、Dialog、Tray、OpenGL/OpenGL ES、Vulkan
 
 ## 产物
@@ -17,6 +18,7 @@
 
 - `SDL3-osx-arm64.dylib`
 - `SDL3-osx-x64.dylib`
+- `SDL3-linux-x64.so`
 - `SDL3-win-x64.dll`
 - `SHA256SUMS.txt`
 
@@ -25,6 +27,7 @@
 ```text
 native/osx-arm64/SDL3.dylib
 native/osx-x64/SDL3.dylib
+native/linux-x64/SDL3.so
 native/win-x64/SDL3.dll
 ```
 

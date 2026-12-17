@@ -141,9 +141,68 @@ jobs:
           path: dist/SDL3-win-x64.dll
           if-no-files-found: error
 
+  linux:
+    name: Linux x64
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev \
+            libxss-dev libxtst-dev libxinerama-dev libxrender-dev \
+            libxkbcommon-dev libwayland-dev libwayland-bin wayland-protocols \
+            libgl1-mesa-dev libegl1-mesa-dev libgles2-mesa-dev
+
+      - name: Download SDL source
+        run: |
+          curl -fsSL "$SDL_URL" -o SDL3.tar.gz
+          echo "${SDL_SHA256}  SDL3.tar.gz" | sha256sum -c -
+          tar -xzf SDL3.tar.gz
+
+      - name: Configure
+        run: |
+          cmake -S "SDL3-${SDL_VERSION}" -B build-linux \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF \
+            -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_INSTALL=OFF \
+            -DSDL_AUDIO=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DSDL_JOYSTICK=OFF \
+            -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF -DSDL_POWER=OFF -DSDL_SENSOR=OFF \
+            -DSDL_DIALOG=OFF -DSDL_TRAY=OFF \
+            -DSDL_X11=ON -DSDL_WAYLAND=ON -DSDL_WAYLAND_LIBDECOR=OFF \
+            -DSDL_OPENGL=ON -DSDL_OPENGLES=ON -DSDL_VULKAN=OFF \
+            -DSDL_KMSDRM=OFF -DSDL_RPI=OFF -DSDL_ROCKCHIP=OFF -DSDL_VIVANTE=OFF \
+            -DSDL_DBUS=OFF -DSDL_IBUS=OFF -DSDL_LIBURING=OFF \
+            -DSDL_FRIBIDI=OFF -DSDL_LIBTHAI=OFF \
+            -DSDL_OFFSCREEN=ON -DSDL_DUMMYVIDEO=ON
+
+      - name: Build
+        run: cmake --build build-linux --config Release --target SDL3-shared --parallel 4
+
+      - name: Prepare shared library
+        run: |
+          mkdir -p dist
+          cp -L build-linux/libSDL3.so dist/SDL3-linux-x64.so
+          strip --strip-unneeded dist/SDL3-linux-x64.so
+          file dist/SDL3-linux-x64.so
+          readelf -h dist/SDL3-linux-x64.so | grep -q 'Machine:.*X86-64'
+          ls -lh dist/SDL3-linux-x64.so
+
+      - name: Verify required exports
+        run: python3 scripts/check_exports.py --platform linux --binary dist/SDL3-linux-x64.so --symbols symbols/required-symbols.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SDL3-linux-x64.so
+          path: dist/SDL3-linux-x64.so
+          if-no-files-found: error
+
   release:
     name: Publish release
-    needs: [macos, windows]
+    needs: [macos, windows, linux]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -156,7 +215,7 @@ jobs:
       - name: Generate checksums
         run: |
           cd dist
-          sha256sum SDL3-osx-arm64.dylib SDL3-osx-x64.dylib SDL3-win-x64.dll > SHA256SUMS.txt
+          sha256sum SDL3-osx-arm64.dylib SDL3-osx-x64.dylib SDL3-linux-x64.so SDL3-win-x64.dll > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Publish GitHub release
@@ -169,5 +228,5 @@ jobs:
           else
             gh release create "$TAG" dist/* \
               --title "$TAG" \
-              --notes "Minimal SDL ${SDL_VERSION} builds for SpicaUI: macOS arm64, macOS x86_64 and Windows x64."
+              --notes "Minimal SDL ${SDL_VERSION} builds for SpicaUI: macOS arm64, macOS x86_64, Linux x64 and Windows x64."
           fi

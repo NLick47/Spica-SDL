@@ -17,6 +17,16 @@ def read_macos_exports(binary):
     return exports
 
 
+def read_linux_exports(binary):
+    out = subprocess.check_output(["nm", "-D", "--defined-only", binary], text=True)
+    exports = set()
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 3 and parts[-2] in ("T", "D", "B", "R", "W"):
+            exports.add(parts[-1].split("@")[0])
+    return exports
+
+
 def read_c_string(data, offset):
     end = data.index(b"\0", offset)
     return data[offset:end].decode("ascii", errors="replace")
@@ -72,7 +82,7 @@ def read_windows_exports(binary):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--platform", choices=("macos", "windows"), required=True)
+    parser.add_argument("--platform", choices=("macos", "linux", "windows"), required=True)
     parser.add_argument("--binary", required=True)
     parser.add_argument("--symbols", required=True)
     args = parser.parse_args()
@@ -80,11 +90,12 @@ def main():
     with open(args.symbols, encoding="utf-8") as f:
         required = [line.strip() for line in f if line.strip() and not line.startswith("#")]
 
-    exports = (
-        read_macos_exports(args.binary)
-        if args.platform == "macos"
-        else read_windows_exports(args.binary)
-    )
+    if args.platform == "macos":
+        exports = read_macos_exports(args.binary)
+    elif args.platform == "linux":
+        exports = read_linux_exports(args.binary)
+    else:
+        exports = read_windows_exports(args.binary)
     missing = sorted(set(required) - exports)
     print(f"{args.platform}: {len(exports)} exported, {len(required)} required")
     if missing:
