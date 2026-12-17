@@ -1,0 +1,173 @@
+name: Build minimal SDL3
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        default: sdl-3.4.20
+  push:
+    tags:
+      - "sdl-*"
+
+permissions:
+  contents: write
+
+env:
+  SDL_VERSION: "3.4.20"
+  SDL_URL: "https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.tar.gz"
+  SDL_SHA256: "f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f"
+
+jobs:
+  macos:
+    name: macOS ${{ matrix.arch }}
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            asset: SDL3-osx-arm64.dylib
+          - arch: x86_64
+            asset: SDL3-osx-x64.dylib
+    env:
+      ARCH: ${{ matrix.arch }}
+      ASSET: ${{ matrix.asset }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download SDL source
+        run: |
+          curl -fsSL "$SDL_URL" -o SDL3.tar.gz
+          echo "${SDL_SHA256}  SDL3.tar.gz" | shasum -a 256 -c -
+          tar -xzf SDL3.tar.gz
+
+      - name: Configure
+        run: |
+          cmake -S "SDL3-${SDL_VERSION}" -B "build-${ARCH}" \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="${ARCH}" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF \
+            -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_INSTALL=OFF \
+            -DSDL_AUDIO=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DSDL_JOYSTICK=OFF \
+            -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF -DSDL_POWER=OFF -DSDL_SENSOR=OFF \
+            -DSDL_DIALOG=OFF -DSDL_TRAY=OFF \
+            -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF -DSDL_RENDER_VULKAN=OFF \
+            -DSDL_METAL=ON -DSDL_RENDER_METAL=ON \
+            -DSDL_OFFSCREEN=OFF -DSDL_DUMMYVIDEO=OFF
+
+      - name: Build
+        run: cmake --build "build-${ARCH}" --config Release --target SDL3-shared --parallel 4
+
+      - name: Prepare dylib
+        run: |
+          mkdir -p dist
+          cp -L "build-${ARCH}/libSDL3.dylib" "dist/${ASSET}"
+          strip -x "dist/${ASSET}"
+          install_name_tool -id @loader_path/SDL3.dylib "dist/${ASSET}"
+          codesign --force --sign - "dist/${ASSET}"
+          test "$(lipo -archs "dist/${ASSET}")" = "${ARCH}"
+          lipo -info "dist/${ASSET}"
+          ls -lh "dist/${ASSET}"
+
+      - name: Verify required exports
+        run: python3 scripts/check_exports.py --platform macos --binary "dist/${ASSET}" --symbols symbols/required-symbols.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+          if-no-files-found: error
+
+  windows:
+    name: Windows x64
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Download SDL source
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri $env:SDL_URL -OutFile SDL3.tar.gz
+          $hash = (Get-FileHash SDL3.tar.gz -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -ne $env:SDL_SHA256) {
+            throw "SDL archive SHA256 mismatch: $hash"
+          }
+          tar -xzf SDL3.tar.gz
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -S "SDL3-$env:SDL_VERSION" -B build-win -A x64 `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DSDL_SHARED=ON -DSDL_STATIC=OFF `
+            -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_INSTALL=OFF `
+            -DSDL_AUDIO=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DSDL_JOYSTICK=OFF `
+            -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF -DSDL_POWER=OFF -DSDL_SENSOR=OFF `
+            -DSDL_DIALOG=OFF -DSDL_TRAY=OFF `
+            -DSDL_DIRECTX=ON -DSDL_RENDER_D3D=OFF -DSDL_RENDER_D3D11=ON -DSDL_RENDER_D3D12=OFF `
+            -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_VULKAN=OFF `
+            -DSDL_XINPUT=OFF -DSDL_WASAPI=OFF `
+            -DSDL_OFFSCREEN=OFF -DSDL_DUMMYVIDEO=OFF
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build-win --config Release --target SDL3-shared --parallel 4
+
+      - name: Prepare DLL
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item build-win/Release/SDL3.dll dist/SDL3-win-x64.dll
+          Get-Item dist/SDL3-win-x64.dll | Format-List Name, Length
+
+      - name: Verify required exports
+        shell: pwsh
+        run: python scripts/check_exports.py --platform windows --binary dist/SDL3-win-x64.dll --symbols symbols/required-symbols.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SDL3-win-x64.dll
+          path: dist/SDL3-win-x64.dll
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate checksums
+        run: |
+          cd dist
+          sha256sum SDL3-osx-arm64.dylib SDL3-osx-x64.dylib SDL3-win-x64.dll > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --title "$TAG" \
+              --notes "Minimal SDL ${SDL_VERSION} builds for SpicaUI: macOS arm64, macOS x86_64 and Windows x64."
+          fi

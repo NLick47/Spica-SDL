@@ -1,0 +1,7 @@
+build/
+build-*/
+dist/
+SDL3-*/
+SDL3*.tar.gz
+__pycache__/
+.DS_Store
