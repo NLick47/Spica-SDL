@@ -6,7 +6,7 @@ on:
       tag:
         description: Release tag
         required: true
-        default: sdl-3.4.20
+        default: sdl-3.4.20-static
   push:
     tags:
       - "sdl-*"
@@ -28,9 +28,9 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            asset: SDL3-osx-arm64.dylib
+            asset: SDL3-osx-arm64.a
           - arch: x86_64
-            asset: SDL3-osx-x64.dylib
+            asset: SDL3-osx-x64.a
     env:
       ARCH: ${{ matrix.arch }}
       ASSET: ${{ matrix.asset }}
@@ -53,7 +53,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_OSX_ARCHITECTURES="${ARCH}" \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
-            -DSDL_SHARED=ON -DSDL_STATIC=OFF \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DSDL_SHARED=OFF -DSDL_STATIC=ON \
             -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_INSTALL=OFF \
             -DSDL_AUDIO=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DSDL_JOYSTICK=OFF \
             -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF -DSDL_POWER=OFF -DSDL_SENSOR=OFF \
@@ -63,20 +64,18 @@ jobs:
             -DSDL_OFFSCREEN=OFF -DSDL_DUMMYVIDEO=OFF
 
       - name: Build
-        run: cmake --build "build-${ARCH}" --config Release --target SDL3-shared --parallel 4
+        run: cmake --build "build-${ARCH}" --config Release --target SDL3-static --parallel 4
 
-      - name: Prepare dylib
+      - name: Prepare static library
         run: |
           mkdir -p dist
-          cp -L "build-${ARCH}/libSDL3.dylib" "dist/${ASSET}"
-          strip -x "dist/${ASSET}"
-          install_name_tool -id @loader_path/SDL3.dylib "dist/${ASSET}"
-          codesign --force --sign - "dist/${ASSET}"
+          cp "build-${ARCH}/libSDL3.a" "dist/${ASSET}"
           test "$(lipo -archs "dist/${ASSET}")" = "${ARCH}"
           lipo -info "dist/${ASSET}"
+          ar t "dist/${ASSET}" | head
           ls -lh "dist/${ASSET}"
 
-      - name: Verify required exports
+      - name: Verify required symbols
         run: python3 scripts/check_exports.py --platform macos --binary "dist/${ASSET}" --symbols symbols/required-symbols.txt
 
       - uses: actions/upload-artifact@v4
@@ -110,7 +109,8 @@ jobs:
         run: |
           cmake -S "SDL3-$env:SDL_VERSION" -B build-win -A x64 `
             -DCMAKE_BUILD_TYPE=Release `
-            -DSDL_SHARED=ON -DSDL_STATIC=OFF `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded `
+            -DSDL_SHARED=OFF -DSDL_STATIC=ON `
             -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_INSTALL=OFF `
             -DSDL_AUDIO=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DSDL_JOYSTICK=OFF `
             -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF -DSDL_POWER=OFF -DSDL_SENSOR=OFF `
@@ -122,23 +122,23 @@ jobs:
 
       - name: Build
         shell: pwsh
-        run: cmake --build build-win --config Release --target SDL3-shared --parallel 4
+        run: cmake --build build-win --config Release --target SDL3-static --parallel 4
 
-      - name: Prepare DLL
+      - name: Prepare static library
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Copy-Item build-win/Release/SDL3.dll dist/SDL3-win-x64.dll
-          Get-Item dist/SDL3-win-x64.dll | Format-List Name, Length
+          Copy-Item build-win/Release/SDL3-static.lib dist/SDL3-win-x64.lib
+          Get-Item dist/SDL3-win-x64.lib | Format-List Name, Length
 
-      - name: Verify required exports
+      - name: Verify required symbols
         shell: pwsh
-        run: python scripts/check_exports.py --platform windows --binary dist/SDL3-win-x64.dll --symbols symbols/required-symbols.txt
+        run: python scripts/check_exports.py --platform windows --binary dist/SDL3-win-x64.lib --symbols symbols/required-symbols.txt
 
       - uses: actions/upload-artifact@v4
         with:
-          name: SDL3-win-x64.dll
-          path: dist/SDL3-win-x64.dll
+          name: SDL3-win-x64.lib
+          path: dist/SDL3-win-x64.lib
           if-no-files-found: error
 
   linux:
@@ -150,11 +150,11 @@ jobs:
         include:
           - arch: x64
             runner: ubuntu-22.04
-            asset: SDL3-linux-x64.so
+            asset: SDL3-linux-x64.a
             machine: X86-64
           - arch: arm64
             runner: ubuntu-22.04-arm
-            asset: SDL3-linux-arm64.so
+            asset: SDL3-linux-arm64.a
             machine: AArch64
     env:
       ASSET: ${{ matrix.asset }}
@@ -182,7 +182,8 @@ jobs:
         run: |
           cmake -S "SDL3-${SDL_VERSION}" -B build-linux \
             -DCMAKE_BUILD_TYPE=Release \
-            -DSDL_SHARED=ON -DSDL_STATIC=OFF \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DSDL_SHARED=OFF -DSDL_STATIC=ON \
             -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_INSTALL=OFF \
             -DSDL_AUDIO=OFF -DSDL_GPU=OFF -DSDL_CAMERA=OFF -DSDL_JOYSTICK=OFF \
             -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF -DSDL_POWER=OFF -DSDL_SENSOR=OFF \
@@ -195,18 +196,18 @@ jobs:
             -DSDL_OFFSCREEN=ON -DSDL_DUMMYVIDEO=ON
 
       - name: Build
-        run: cmake --build build-linux --config Release --target SDL3-shared --parallel 4
+        run: cmake --build build-linux --config Release --target SDL3-static --parallel 4
 
-      - name: Prepare shared library
+      - name: Prepare static library
         run: |
           mkdir -p dist
-          cp -L build-linux/libSDL3.so "dist/${ASSET}"
-          strip --strip-unneeded "dist/${ASSET}"
+          cp build-linux/libSDL3.a "dist/${ASSET}"
           file "dist/${ASSET}"
-          readelf -h "dist/${ASSET}" | grep -q "Machine:.*${MACHINE}"
+          machines="$(readelf -h "dist/${ASSET}" | sed -n 's/^[[:space:]]*Machine:[[:space:]]*//p' | sort -u)"
+          test "$machines" = "${MACHINE}"
           ls -lh "dist/${ASSET}"
 
-      - name: Verify required exports
+      - name: Verify required symbols
         run: python3 scripts/check_exports.py --platform linux --binary "dist/${ASSET}" --symbols symbols/required-symbols.txt
 
       - uses: actions/upload-artifact@v4
@@ -230,7 +231,7 @@ jobs:
       - name: Generate checksums
         run: |
           cd dist
-          sha256sum SDL3-osx-arm64.dylib SDL3-osx-x64.dylib SDL3-linux-x64.so SDL3-linux-arm64.so SDL3-win-x64.dll > SHA256SUMS.txt
+          sha256sum SDL3-osx-arm64.a SDL3-osx-x64.a SDL3-linux-x64.a SDL3-linux-arm64.a SDL3-win-x64.lib > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Publish GitHub release
@@ -243,5 +244,5 @@ jobs:
           else
             gh release create "$TAG" dist/* \
               --title "$TAG" \
-              --notes "Minimal SDL ${SDL_VERSION} builds for SpicaUI: macOS arm64/x86_64, Linux x64/arm64 and Windows x64."
+              --notes "Minimal static SDL ${SDL_VERSION} builds for SpicaUI: macOS arm64/x86_64, Linux x64/arm64 and Windows x64."
           fi

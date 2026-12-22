@@ -1,6 +1,6 @@
 # Spica-SDL
 
-为 SpicaUI 构建精简版 SDL3 的 CI 仓库。固定使用 SDL **3.4.20**，在 GitHub Actions 里构建，并把各平台产物发布到 GitHub Release。
+为 SpicaUI 构建精简版静态 SDL3 的 CI 仓库。固定使用 SDL **3.4.20**，在 GitHub Actions 里构建，并把各平台静态库产物发布到 GitHub Release。SpicaUI 用 NativeAOT 发布，SDL3 会静态链接进最终可执行文件，不再附带动态库。
 
 ## 构建配置
 
@@ -16,26 +16,26 @@
 
 每次发布会在 Release 中上传：
 
-- `SDL3-osx-arm64.dylib`
-- `SDL3-osx-x64.dylib`
-- `SDL3-linux-x64.so`
-- `SDL3-linux-arm64.so`
-- `SDL3-win-x64.dll`
+- `SDL3-osx-arm64.a`
+- `SDL3-osx-x64.a`
+- `SDL3-linux-x64.a`
+- `SDL3-linux-arm64.a`
+- `SDL3-win-x64.lib`
 - `SHA256SUMS.txt`
 
 对应放进 SpicaUI 的位置：
 
 ```text
-native/osx-arm64/SDL3.dylib
-native/osx-x64/SDL3.dylib
-native/linux-x64/SDL3.so
-native/linux-arm64/SDL3.so
-native/win-x64/SDL3.dll
+native/osx-arm64/SDL3.a
+native/osx-x64/SDL3.a
+native/linux-x64/SDL3.a
+native/linux-arm64/SDL3.a
+native/win-x64/SDL3.lib
 ```
 
 ## 触发方式
 
-- 在 Actions 页面手动运行 `Build minimal SDL3`，输入 release tag（默认 `sdl-3.4.20`）
+- 在 Actions 页面手动运行 `Build minimal SDL3`，输入 release tag（默认 `sdl-3.4.20-static`）
 - 推送 `sdl-*` tag 时自动构建并发布
 
 ## 校验
@@ -44,4 +44,4 @@ native/win-x64/SDL3.dll
 
 - SDL 源码压缩包的 SHA-256
 - macOS 产物的架构与目标一致（单架构薄库），Linux 产物 ELF 架构与目标一致
-- `symbols/required-symbols.txt` 里的 SDL 导出符号全部存在
+- `symbols/required-symbols.txt` 里的 SDL 符号在静态库中全部有定义
