@@ -22,14 +22,16 @@ env:
 jobs:
   macos:
     name: macOS ${{ matrix.arch }}
-    runs-on: macos-15
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: arm64
+            runner: macos-15
             asset: SDL3-osx-arm64.a
           - arch: x86_64
+            runner: macos-15-intel
             asset: SDL3-osx-x64.a
     env:
       ARCH: ${{ matrix.arch }}
