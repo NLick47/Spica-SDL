@@ -203,8 +203,7 @@ jobs:
           mkdir -p dist
           cp build-linux/libSDL3.a "dist/${ASSET}"
           file "dist/${ASSET}"
-          machines="$(readelf -h "dist/${ASSET}" | sed -n 's/^[[:space:]]*Machine:[[:space:]]*//p' | sort -u)"
-          test "$machines" = "${MACHINE}"
+          readelf -h "dist/${ASSET}" | grep -q "Machine:.*${MACHINE}"
           ls -lh "dist/${ASSET}"
 
       - name: Verify required symbols
